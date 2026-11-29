@@ -26,6 +26,12 @@ function span(className, text) {
   return el;
 }
 
+function strong(text) {
+  const el = document.createElement("strong");
+  el.textContent = text;
+  return el;
+}
+
 function amountLabel(net) {
   if (net < 0) return span("v-amount neg", `Cần đóng ${money(-net)}`);
   if (net > 0) return span("v-amount pos", `Được nhận ${money(net)}`);
@@ -49,7 +55,7 @@ function render(data, updatedAt) {
   $("v-people-panel").hidden = false;
 
   const transfers = data.transfers ?? [];
-  $("v-transfers").replaceChildren(...transfers.map((t) => li("", `${t.from} → ${t.to}: ${money(t.amount)}`)));
+  $("v-transfers").replaceChildren(...transfers.map((t) => li("", span("", `${t.from} → ${t.to}`), strong(money(t.amount)))));
   $("v-transfers-panel").hidden = transfers.length === 0;
 
   const when = new Date(updatedAt);

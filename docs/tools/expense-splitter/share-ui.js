@@ -84,14 +84,25 @@ export function initShare({ getTripId, getTripById }) {
     render();
   });
 
+  // Copy: Clipboard API first, then the old execCommand route (works in WebViews and over non-secure origins).
   $("share-copy").addEventListener("click", async () => {
-    const link = $("share-link").value;
+    const input = $("share-link");
+    let copied = false;
+    try { await navigator.clipboard.writeText(input.value); copied = true; } catch { /* try the fallback */ }
+    if (!copied) {
+      try { input.focus(); input.select(); input.setSelectionRange(0, input.value.length); copied = document.execCommand("copy"); } catch { /* manual copy below */ }
+    }
+    setNote(copied ? "Đã sao chép link." : "Không tự sao chép được. Hãy nhấn giữ vào ô link rồi chọn Sao chép.");
+  });
+
+  // Send: the phone's share sheet (Zalo, Messenger…). Shown only where the browser or the app offers one.
+  if (typeof navigator.share === "function") $("share-send").hidden = false;
+  $("share-send").addEventListener("click", async () => {
+    const trip = getTripById(getTripId());
     try {
-      if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) await navigator.share({ title: "Tiền cần đóng", url: link });
-      else { await navigator.clipboard.writeText(link); setNote("Đã sao chép link."); }
-    } catch {
-      $("share-link").select();
-      setNote("Hãy sao chép link trong ô trên (Ctrl+C).");
+      await navigator.share({ title: "Tiền cần đóng", text: `${trip?.name?.trim() || "Chia tiền"}: xem số tiền bạn cần đóng`, url: $("share-link").value });
+    } catch (error) {
+      if (error?.name !== "AbortError") setNote("Không mở được bảng chia sẻ. Hãy dùng Sao chép link.");
     }
   });
 
