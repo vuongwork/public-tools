@@ -2,7 +2,10 @@
 // app.js calls the returned `changed()` after every save and every switch of trip.
 
 import { SHARES_KEY, buildSnapshot, snapshotKey, parseShares, withShare, withoutShare, shareLink, createShareClient } from "./share.js";
-import { SUPABASE_URL, SUPABASE_KEY } from "./share-config.js";
+import { SUPABASE_URL, SUPABASE_KEY, PUBLIC_PAGE } from "./share-config.js";
+
+// On the real site (or a local dev server) link next to this page; anywhere else (the Android app) use the public page.
+const linkBase = () => (/^(localhost|127\.0\.0\.1|vuongwork\.github\.io)$/.test(location.hostname) ? location.href : PUBLIC_PAGE);
 
 const PUSH_DELAY_MS = 2000;
 const $ = (id) => document.getElementById(id);
@@ -27,7 +30,7 @@ export function initShare({ getTripId, getTripById }) {
     const share = shares[getTripId()];
     $("share-create").hidden = Boolean(share);
     $("share-active").hidden = !share;
-    $("share-link").value = share ? shareLink(location.href, share.id) : "";
+    $("share-link").value = share ? shareLink(linkBase(), share.id) : "";
     $("share-stop").textContent = confirmStop ? "Bấm lại để ngừng chia sẻ" : "Ngừng chia sẻ";
     $("share-status").textContent = note;
   }
