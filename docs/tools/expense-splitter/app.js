@@ -5,10 +5,15 @@ import { buildReport, reportSheets } from "./report.js";
 import { buildXlsx } from "./xlsx.js";
 import { drawReceipt } from "./receipt.js";
 import { invoiceHtml } from "./invoice.js";
-import { PAYMENT_KEY, normalizePayment, paymentView, defaultMemo } from "./payment.js";
+import { PAYMENT_KEY, normalizePayment, paymentView, defaultMemo, hasPayment } from "./payment.js";
 import { putPhoto, getPhoto, deletePhoto, photoIds, compressPhoto, blobToDataUrl } from "./evidence.js";
 import { setEvidence, setInvoice } from "./trip.js";
-import { SEQ_KEY, invoiceCode, nextSeq, fileName } from "./naming.js";
+import { SEQ_KEY, invoiceCode, nextSeq, fileName, displayStamp } from "./naming.js";
+import { LAST_BACKUP_KEY, buildBackup, parseBackup, dataUrlToBlob, backupFileName } from "./backup.js";
+import {
+  LIBRARY_KEY, loadLibrary, serializeLibrary, currentEntry, updateCurrent, switchTo, addTrip, removeTrip, usedPhotoIds, isBlankTrip,
+} from "./library.js";
+import { initShare } from "./share-ui.js";
 import {
   emptyTrip, addMember, renameMember, removeMember, addExpense, renameExpense, removeExpense,
   setCell, loadTrip, nextName,
@@ -29,18 +34,26 @@ let summary = "";
 function read(key) {
   try { return localStorage.getItem(key); } catch { return null; }
 }
+// Every trip lives in the library until the user deletes it. `trip` is the one on screen.
+let library;
+let onTripChanged = () => {}; // set by initShare below: keeps the shared link up to date
 {
-  const loaded = loadTrip(read(KEY), read(LEGACY_KEY));
-  trip = loaded.trip;
+  const storedLibrary = read(LIBRARY_KEY);
+  const loaded = loadLibrary(storedLibrary, read(KEY), read(LEGACY_KEY));
+  library = loaded.library;
+  trip = currentEntry(library).trip;
   if (loaded.warning) $("storage-status").textContent = loaded.warning;
+  else if (storedLibrary == null) queueMicrotask(() => save()); // first run after the update: keep the old single trip
 }
 function save() {
+  library = updateCurrent(library, trip);
   try {
-    localStorage.setItem(KEY, JSON.stringify(trip));
+    localStorage.setItem(LIBRARY_KEY, serializeLibrary(library));
     $("storage-status").textContent = "";
   } catch {
     $("storage-status").textContent = "Không thể tự lưu. Hãy sao chép kết quả trước khi đóng trang.";
   }
+  onTripChanged();
 }
 
 // Rebuilding the grid while a pointer is down detaches the element about to receive
@@ -185,6 +198,7 @@ function render() {
 
   renderUndo();
   renderSettlement(result);
+  renderTrips();
   if (openCell) positionPopover();
   if (openCell) refreshPopoverBody();
   if (focusKey) {
@@ -488,6 +502,7 @@ tripName.addEventListener("input", () => {
   save();
   renderUndo();
   renderSettlement(calculate(trip.members, trip.expenses));
+  renderTrips();
 });
 tripName.addEventListener("keydown", (event) => {
   if (event.key !== "Enter" || event.isComposing) return;
@@ -495,13 +510,71 @@ tripName.addEventListener("keydown", (event) => {
   if (trip.members.length) focusTarget({ type: "mem-name", mi: 0 });
   else onAddMember();
 });
-$("reset").addEventListener("click", () => {
-  if (!trip.members.length && !trip.expenses.length && !trip.name) return;
-  closePopover({ restoreFocus: false, force: true });
-  update(() => emptyTrip(), "Đã bắt đầu buổi mới.");
-  tripName.value = "";
-});
 $("undo-bar").addEventListener("click", () => { tripName.value = trip.name; });
+
+// ---------- trip list ----------
+let pendingDelete = null; // id of the trip waiting for "Xóa vĩnh viễn?"
+
+/** Shows a different trip. The one we leave is already saved as it was. */
+function showTrip(nextLibrary) {
+  closePopover({ restoreFocus: false, force: true });
+  library = nextLibrary;
+  trip = currentEntry(library).trip;
+  undo = null;
+  openCell = null;
+  pendingDelete = null;
+  tripName.value = trip.name;
+  try { localStorage.setItem(LIBRARY_KEY, serializeLibrary(library)); } catch { $("storage-status").textContent = "Không thể tự lưu. Hãy sao chép kết quả trước khi đóng trang."; }
+  onTripChanged();
+  render();
+}
+
+function newTrip() {
+  if (isBlankTrip(trip)) { tripName.focus(); return; } // already an empty one: don't pile up blanks
+  showTrip(addTrip(library));
+  tripName.focus();
+}
+
+async function deleteTrip(id) {
+  const gone = library.trips.find((t) => t.id === id)?.trip;
+  showTrip(removeTrip(library, id));
+  // The deleted trip's photos go with it, unless another trip still refers to them.
+  const keep = usedPhotoIds(library);
+  for (const photo of gone?.evidence ?? []) {
+    if (keep.has(photo)) continue;
+    try { await deletePhoto(photo); } catch { /* already gone */ }
+    if (photoUrls.get(photo)) URL.revokeObjectURL(photoUrls.get(photo));
+    photoUrls.delete(photo);
+  }
+}
+
+function tripLabel(t) {
+  return t.name.trim() || "Buổi chưa đặt tên";
+}
+
+function renderTrips() {
+  const list = $("trip-list");
+  list.replaceChildren(...[...library.trips].reverse().map(({ id, trip: t }) => {
+    const current = id === library.currentId;
+    const total = calculate(t.members, t.expenses).total;
+    const meta = t.members.length || t.expenses.length
+      ? `${t.members.length} người · ${t.expenses.length} khoản${total ? ` · ${money(total)}` : ""}` : "Trống";
+    return el("li", { class: `trip-item${current ? " current" : ""}` },
+      el("button", {
+        type: "button", class: "trip-open", "aria-current": current ? "true" : "false", dataset: { key: `trip-open-${id}` },
+        onclick: () => { if (!current) showTrip(switchTo(library, id)); },
+      }, el("span", { class: "trip-title" }, tripLabel(t)), el("span", { class: "trip-meta" }, meta)),
+      pendingDelete === id
+        ? el("span", { class: "trip-confirm" }, "Xóa vĩnh viễn?",
+          el("button", { type: "button", class: "danger", dataset: { key: `trip-del-yes-${id}` }, onclick: () => deleteTrip(id) }, "Xóa"),
+          el("button", { type: "button", class: "ghost", onclick: () => { pendingDelete = null; renderTrips(); } }, "Giữ lại"))
+        : el("button", {
+          type: "button", class: "icon", "aria-label": `Xóa buổi ${tripLabel(t)}`, dataset: { key: `trip-del-${id}` },
+          onclick: () => { pendingDelete = id; renderTrips(); $("trip-list").querySelector(`[data-key="trip-del-yes-${CSS.escape(id)}"]`)?.focus(); },
+        }, "✕"));
+  }));
+}
+$("new-trip").addEventListener("click", newTrip);
 $("copy").addEventListener("click", async () => {
   try {
     await navigator.clipboard.writeText(summary);
@@ -783,11 +856,11 @@ $("evidence-file").addEventListener("change", (event) => {
   if (files.length) addEvidenceFiles(files);
 });
 
-// Photos no longer in the trip (deleted, or "Buổi mới") are removed on the next visit.
+// Photos no trip refers to any more (a photo deleted from a trip) are removed on the next visit.
 // Deferred to page load so "Hoàn tác" within this visit still finds them.
 (async () => {
   try {
-    const used = new Set(trip.evidence ?? []);
+    const used = usedPhotoIds(library);
     for (const id of await photoIds()) if (!used.has(id)) await deletePhoto(id);
   } catch { /* IndexedDB unavailable */ }
 })();
@@ -809,5 +882,65 @@ $("receipt-share").addEventListener("click", async () => {
 });
 $("receipt-close").addEventListener("click", () => receiptDialog.close());
 receiptDialog.addEventListener("click", (event) => { if (event.target === receiptDialog) receiptDialog.close(); });
+
+// ---------- backup / restore ----------
+const backupStatus = (msg) => { $("backup-status").textContent = msg; };
+const stampText = (iso) => {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? "" : `${displayStamp(d).time.slice(0, 5)} ${displayStamp(d).date}`;
+};
+
+function showLastBackup() {
+  const last = read(LAST_BACKUP_KEY);
+  backupStatus(last ? `Sao lưu gần nhất: ${stampText(last)}.` : "Chưa sao lưu lần nào.");
+}
+
+$("backup").addEventListener("click", async () => {
+  if (!trip.members.length && !trip.expenses.length && !trip.name.trim()) { backupStatus("Chưa có dữ liệu để sao lưu."); return; }
+  backupStatus("Đang tạo file sao lưu…");
+  try {
+    const photos = {};
+    for (const id of trip.evidence ?? []) {
+      const blob = await getPhoto(id).catch(() => null);
+      if (blob) photos[id] = await blobToDataUrl(blob);
+    }
+    const now = new Date();
+    const file = buildBackup({ trip, payment, photos, now });
+    downloadBlob(new Blob([JSON.stringify(file)], { type: "application/json" }), backupFileName(now));
+    try { localStorage.setItem(LAST_BACKUP_KEY, now.toISOString()); } catch { /* not remembered */ }
+    backupStatus(`Đã tạo file sao lưu${Object.keys(file.photos).length ? ` (kèm ${Object.keys(file.photos).length} ảnh)` : ""}. Hãy lưu file ở nơi an toàn.`);
+  } catch {
+    backupStatus("Không tạo được file sao lưu.");
+  }
+});
+
+$("restore-file").addEventListener("change", async (event) => {
+  const file = event.target.files?.[0];
+  event.target.value = "";
+  if (!file) return;
+  const result = parseBackup(await file.text().catch(() => ""));
+  if (!result.ok) { backupStatus(result.error); return; }
+  try {
+    for (const [id, dataUrl] of Object.entries(result.photos)) await putPhoto(id, dataUrlToBlob(dataUrl));
+  } catch {
+    backupStatus("Không khôi phục được ảnh chứng từ (bộ nhớ đầy?).");
+    return;
+  }
+  showTrip(addTrip(library, result.trip)); // restored as a new trip: never overwrites the one on screen
+  if (hasPayment(result.payment)) {
+    payment = result.payment;
+    savePayment();
+    for (const [field, id] of Object.entries(PAY_FIELDS)) $(id).value = payment[field];
+    renderQr();
+  }
+  renderPaymentChoices();
+  backupStatus(`Đã khôi phục thành buổi mới${result.exportedAt ? ` bản sao lưu lúc ${stampText(result.exportedAt)}` : ""}.`);
+});
+showLastBackup();
+
+onTripChanged = initShare({
+  getTripId: () => library.currentId,
+  getTripById: (id) => library.trips.find((t) => t.id === id)?.trip,
+}).changed;
 
 render();

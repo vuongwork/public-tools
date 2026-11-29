@@ -29,10 +29,15 @@
     <noscript>Cần bật JavaScript để sử dụng công cụ.</noscript>
     <p id="storage-status" class="notice" role="status"></p>
 
+    <section class="panel" aria-labelledby="trips-title">
+      <div class="settle-head"><h2 id="trips-title">Các buổi</h2><button class="primary" id="new-trip" type="button">+ Buổi mới</button></div>
+      <p class="muted">Mỗi buổi được lưu riêng trong máy này cho đến khi bạn xóa. Bấm vào một buổi để mở lại.</p>
+      <ul id="trip-list" class="trip-list"></ul>
+    </section>
+
     <section class="panel">
       <div class="trip-bar">
         <label class="trip-name">Tên buổi <input id="trip-name" maxlength="100" placeholder="Ví dụ: Đi biển cuối tuần"></label>
-        <button class="ghost" id="reset" type="button">Buổi mới</button>
       </div>
       <p id="undo-bar" class="undo" role="status"></p>
       <div class="grid-wrap" id="grid-wrap" role="region" aria-label="Bảng người và khoản chi" tabindex="0">
@@ -69,6 +74,22 @@
       <label id="copy-fallback" hidden>Kết quả để sao chép thủ công <textarea id="summary-text" rows="8" readonly></textarea></label>
     </section>
 
+    <section class="panel" id="share-panel" aria-labelledby="share-title">
+      <div class="settle-head"><h2 id="share-title">Chia sẻ cho mọi người</h2></div>
+      <p class="muted">Tạo link chỉ xem để mọi người biết mình cần đóng bao nhiêu. Chỉ gửi tên và số tiền (không gửi thông tin ngân hàng, QR hay ảnh chứng từ). Bạn sửa là link tự cập nhật.</p>
+      <div class="actions">
+        <button id="share-create" class="primary" type="button">Tạo link chia sẻ</button>
+      </div>
+      <div id="share-active" hidden>
+        <label>Link chỉ xem <input id="share-link" readonly></label>
+        <div class="actions">
+          <button id="share-copy" class="primary" type="button">Sao chép / gửi link</button>
+          <button id="share-stop" class="ghost" type="button">Ngừng chia sẻ</button>
+        </div>
+      </div>
+      <p id="share-status" class="hint" role="status"></p>
+    </section>
+
     <section class="panel pay-panel" aria-labelledby="pay-title">
       <div class="settle-head"><h2 id="pay-title">Thông tin chuyển khoản</h2></div>
       <p class="muted">Tài khoản nhận tiền và mã QR, in lên hóa đơn (QR nằm cuối ảnh hóa đơn). Vẫn giữ khi bấm "Buổi mới"; chỉ lưu trong trình duyệt này.</p>
@@ -97,6 +118,16 @@
         <label class="button primary">+ Tải ảnh lên<input type="file" id="evidence-file" accept="image/*" multiple class="visually-hidden"></label>
       </div>
       <p id="evidence-panel-status" class="hint" role="status"></p>
+    </section>
+
+    <section class="panel" aria-labelledby="backup-title">
+      <div class="settle-head"><h2 id="backup-title">Sao lưu dữ liệu</h2></div>
+      <p class="muted">Các buổi đã được lưu trong máy này. Muốn có thêm một bản dự phòng hoặc chuyển buổi đang mở sang máy khác, tạo file sao lưu (gồm cả ảnh chứng từ). Khôi phục sẽ thêm thành một buổi mới, không ghi đè buổi nào.</p>
+      <div class="actions">
+        <button id="backup" class="primary" type="button">Sao lưu ra file</button>
+        <label class="button ghost">Khôi phục từ file<input type="file" id="restore-file" accept="application/json,.json" class="visually-hidden"></label>
+      </div>
+      <p id="backup-status" class="hint" role="status"></p>
     </section>
   </main>
 
