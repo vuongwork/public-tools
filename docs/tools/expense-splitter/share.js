@@ -5,7 +5,7 @@
 import { calculate } from "./calculate.js";
 
 export const SHARES_KEY = "public-tools:expense-splitter:shares:v1";
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
 
 /** What viewers see. Only names and amounts. */
 export function buildSnapshot(trip, now = new Date()) {
@@ -16,6 +16,9 @@ export function buildSnapshot(trip, now = new Date()) {
     name: trip.name.trim(),
     total,
     updatedAt: now.toISOString(),
+    // The grid itself (v2): the viewer redraws the same table as the main screen and recomputes the result.
+    members: trip.members.map(({ id, name }) => ({ id, name })),
+    expenses: trip.expenses.map(({ id, name, cells }) => ({ id, name, cells })),
     people: balances.map(({ name, paid, share, net }) => ({ name, paid, share, net })),
     transfers: transfers.map(({ from, to, amount }) => ({ from: nameOf.get(from) ?? "", to: nameOf.get(to) ?? "", amount })),
   };

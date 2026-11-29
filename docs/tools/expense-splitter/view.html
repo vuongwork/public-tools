@@ -18,21 +18,37 @@
       <img class="appbar-logo" src="./assets/logo-coin.svg" alt="" width="44" height="44">
       <div class="appbar-text">
         <h1>Chia Tiền Nhóm</h1>
-        <p id="v-sub">Chỉ xem, không sửa được.</p>
+        <p>Chỉ xem, không sửa được. Số liệu do người tạo buổi cập nhật.</p>
       </div>
     </div>
   </header>
-  <main class="shell view-shell">
+
+  <main class="shell">
     <noscript>Cần bật JavaScript để xem.</noscript>
     <p id="v-status" class="notice" role="status">Đang tải…</p>
+
+    <section class="panel" id="v-grid-panel" hidden>
+      <div class="trip-bar">
+        <label class="trip-name">Tên buổi <input id="v-name" readonly></label>
+      </div>
+      <div class="grid-wrap" role="region" aria-label="Bảng người và khoản chi" tabindex="0">
+        <table id="grid"></table>
+      </div>
+      <p class="legend"><span class="pos">+ được nhận</span> <span class="neg">− phải trả</span> Khoản viền đỏ đang lỗi và chưa được tính.</p>
+    </section>
+
+    <section class="panel settle" id="v-settle-panel" hidden>
+      <div class="settle-head"><h2>Chuyển khoản</h2><strong id="total" class="total"></strong></div>
+      <p id="settlement-hint" class="muted"></p>
+      <ul id="transfers" class="transfers"></ul>
+    </section>
+
+    <!-- Link made by an older version (totals only, no grid) -->
     <section class="panel" id="v-people-panel" hidden>
       <div class="settle-head"><h2 id="v-title">Mỗi người</h2><strong id="v-total" class="total"></strong></div>
       <ul id="v-people" class="v-people"></ul>
     </section>
-    <section class="panel" id="v-transfers-panel" hidden>
-      <div class="settle-head"><h2>Chuyển khoản</h2></div>
-      <ul id="v-transfers" class="transfers"></ul>
-    </section>
+
     <p id="v-updated" class="muted"></p>
   </main>
 </body>

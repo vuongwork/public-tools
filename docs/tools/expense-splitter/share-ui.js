@@ -127,6 +127,7 @@ export function initShare({ getTripId, getTripById }) {
 
   window.addEventListener("online", schedulePush);
   render();
+  schedulePush(); // links made by an older version get upgraded to the current snapshot format
 
   return {
     changed() {

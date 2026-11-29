@@ -22,7 +22,10 @@ test("snapshot holds only names and amounts", () => {
   assert.equal(s.total, 200_000);
   assert.deepEqual(s.people.map((p) => [p.name, p.net]), [["An", 100_000], ["Bình", -100_000]]);
   assert.deepEqual(s.transfers, [{ from: "Bình", to: "An", amount: 100_000 }]);
-  assert.deepEqual(Object.keys(s).sort(), ["name", "people", "total", "transfers", "updatedAt", "version"]);
+  assert.equal(s.version, 2);
+  assert.deepEqual(s.members.map((m) => m.name), ["An", "Bình"]);
+  assert.equal(s.expenses[0].name, "Xe");
+  assert.deepEqual(Object.keys(s).sort(), ["expenses", "members", "name", "people", "total", "transfers", "updatedAt", "version"]);
 });
 
 test("snapshotKey ignores the timestamp only", () => {

@@ -1,4 +1,14 @@
-.view-shell { max-width: 40rem; }
+/* Read-only extras. Everything else comes from style.css so this page matches the main screen. */
+.name-text { display: inline-block; padding: .15rem .4rem; font-weight: 600; overflow-wrap: anywhere; }
+#grid td.cell { cursor: default; }
+#grid td.cell:hover { background: inherit; }
+#grid td.cell.off:hover { background: #f7faf9; }
+#grid td.cell.has-error:hover { background: var(--error-soft); }
+label.check { cursor: default; pointer-events: none; }
+label.check input { cursor: default; }
+.trip-name input[readonly] { font-weight: 600; background: var(--teal-wash); }
+
+/* Fallback list for links made by older versions */
 .v-people { list-style: none; margin: 0; padding: 0; display: grid; gap: .5rem; }
 .v-people li { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .6rem .8rem; background: var(--teal-wash); border-radius: var(--r-md); }
 .v-people .v-name { font-weight: 600; overflow-wrap: anywhere; }
