@@ -816,8 +816,8 @@ async function addEvidenceFiles(files) {
       const id = crypto.randomUUID();
       await putPhoto(id, await compressPhoto(file));
       added.push(id);
-    } catch {
-      evidenceStatus(`Không lưu được "${file.name}".`);
+    } catch (error) {
+      evidenceStatus(`Không lưu được "${file.name}" (${file.type || "không rõ loại"}, ${Math.round(file.size / 1024)}KB): ${error?.message || error?.name || "lỗi không rõ"}.`);
     }
   }
   if (added.length) {
