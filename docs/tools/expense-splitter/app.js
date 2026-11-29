@@ -817,7 +817,7 @@ async function addEvidenceFiles(files) {
       await putPhoto(id, await compressPhoto(file));
       added.push(id);
     } catch (error) {
-      evidenceStatus(`Không lưu được "${file.name}" (${file.type || "không rõ loại"}, ${Math.round(file.size / 1024)}KB): ${error?.message || error?.name || "lỗi không rõ"}.`);
+      evidenceStatus(`Không lưu được "${file.name}" (${file.type || "không rõ loại"}, ${Math.round(file.size / 1024)}KB): ${String(error?.message || error?.name || "lỗi không rõ").replace(/\.+$/, "")}.`);
     }
   }
   if (added.length) {
@@ -850,10 +850,13 @@ function renderEvidencePanel() {
   }));
 }
 
-$("evidence-file").addEventListener("change", (event) => {
-  const files = [...(event.target.files ?? [])];
-  event.target.value = "";
-  if (files.length) addEvidenceFiles(files);
+$("evidence-file").addEventListener("change", async (event) => {
+  const input = event.target;
+  const files = [...(input.files ?? [])];
+  if (!files.length) { evidenceStatus("Bộ chọn ảnh không trả về ảnh nào. Hãy thử chọn lại (chọn từ mục Ảnh hoặc Thư viện)."); return; }
+  evidenceStatus(`Đã chọn ${files.length} ảnh, đang xử lý…`);
+  // Keep the selection until every photo is read: on some Android browsers clearing it early makes the files unreadable.
+  try { await addEvidenceFiles(files); } finally { input.value = ""; }
 });
 
 // Photos no trip refers to any more (a photo deleted from a trip) are removed on the next visit.

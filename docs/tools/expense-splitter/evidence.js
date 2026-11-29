@@ -31,7 +31,8 @@ export const deletePhoto = (id) => run("readwrite", (s) => s.delete(id));
 export const photoIds = () => run("readonly", (s) => s.getAllKeys());
 
 /** Downscales to ≤ maxSide px JPEG so a phone photo of a bill stays ~200–400 KB but readable. */
-export async function compressPhoto(file, maxSide = 1600, quality = 0.82) {
+/** Decodes with <img>; if the browser refuses (some Android WebViews), falls back to createImageBitmap. */
+async function decodeImage(file) {
   const url = URL.createObjectURL(file);
   try {
     const img = await new Promise((resolve, reject) => {
@@ -40,21 +41,31 @@ export async function compressPhoto(file, maxSide = 1600, quality = 0.82) {
       image.onerror = () => reject(new Error("Không đọc được ảnh."));
       image.src = url;
     });
-    const scale = Math.min(1, maxSide / Math.max(img.naturalWidth, img.naturalHeight));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.naturalWidth * scale);
-    canvas.height = Math.round(img.naturalHeight * scale);
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = "#fff";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-    if (!blob) throw new Error("Không nén được ảnh.");
-    return blob;
+    return { source: img, width: img.naturalWidth, height: img.naturalHeight };
+  } catch (error) {
+    if (typeof createImageBitmap !== "function") throw error;
+    const bitmap = await createImageBitmap(file);
+    return { source: bitmap, width: bitmap.width, height: bitmap.height };
   } finally {
     URL.revokeObjectURL(url);
   }
+}
+
+export async function compressPhoto(file, maxSide = 1600, quality = 0.82) {
+  const { source, width, height } = await decodeImage(file);
+  if (!width || !height) throw new Error("Ảnh rỗng hoặc không đọc được.");
+  const scale = Math.min(1, maxSide / Math.max(width, height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(width * scale);
+  canvas.height = Math.round(height * scale);
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#fff";
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+  const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+  if (!blob) throw new Error("Không nén được ảnh.");
+  return blob;
 }
 
 export function blobToDataUrl(blob) {
